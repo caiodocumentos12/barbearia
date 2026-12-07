@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f0f10">
+<title>Painel da Barbearia</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div id="telaLogin" hidden>
+  <div class="login-caixa">
+    <div class="logo">💈</div>
+    <h1>Painel da Barbearia</h1>
+    <p id="dicaLogin"></p>
+    <label id="campoEmail">E-mail<input id="loginEmail" type="email" autocomplete="username"></label>
+    <label>Senha<input id="loginSenha" type="password" autocomplete="current-password"></label>
+    <button class="btn bloco" id="btnEntrar">Entrar</button>
+  </div>
+  <p class="assinatura">Angelu's Sistemas</p>
+</div>
+
+<!-- ============ PAINEL ============ -->
+<div id="telaPainel" class="painel" hidden>
+  <div class="painel-topo">
+    <div class="logo">💈</div>
+    <h1 id="tituloPainel">Painel</h1>
+    <a class="btn sec peq" href="index.html" target="_blank">Ver site</a>
+    <button class="btn sec peq" id="btnSair">Sair</button>
+  </div>
+
+  <nav class="abas">
+    <button class="aba on" data-aba="agenda">📅 Agenda</button>
+    <button class="aba" data-aba="servicos">✂️ Serviços</button>
+    <button class="aba" data-aba="barbeiros">💈 Barbeiros</button>
+    <button class="aba" data-aba="config">⚙️ Configurações</button>
+  </nav>
+
+  <!-- Agenda -->
+  <section class="conteudo on" id="aba-agenda">
+    <div class="barra-data">
+      <button class="btn sec peq" id="diaAnt">‹</button>
+      <input type="date" id="dataAgenda">
+      <button class="btn sec peq" id="diaProx">›</button>
+      <button class="btn sec peq" id="diaHoje">Hoje</button>
+      <select id="filtroBarbeiro"><option value="">Todos os barbeiros</option></select>
+      <button class="btn sec peq" id="btnAtualizar">↻ Atualizar</button>
+    </div>
+    <div class="resumo-dia">
+      <div class="cartao-num"><small>Agendamentos</small><strong id="numAg">0</strong></div>
+      <div class="cartao-num"><small>Concluídos</small><strong id="numConc">0</strong></div>
+      <div class="cartao-num"><small>Previsto no dia</small><strong id="numTotal">R$ 0</strong></div>
+    </div>
+    <div id="listaAgenda"></div>
+  </section>
+
+  <!-- Serviços -->
+  <section class="conteudo" id="aba-servicos">
+    <div class="legenda"><span>Nome do serviço</span><span>Preço (R$)</span><span>Duração (min)</span><span></span></div>
+    <div id="listaServ"></div>
+    <button class="btn" id="btnNovoServ">+ Adicionar serviço</button>
+  </section>
+
+  <!-- Barbeiros -->
+  <section class="conteudo" id="aba-barbeiros">
+    <div id="listaBarb"></div>
+    <button class="btn" id="btnNovoBarb">+ Adicionar barbeiro</button>
+  </section>
+
+  <!-- Configurações -->
+  <section class="conteudo" id="aba-config">
+    <div class="secao">
+      <h3>Link do site para os clientes</h3>
+      <div class="link-box">
+        <input id="linkSite" readonly>
+        <button class="btn peq" id="btnCopiar">Copiar</button>
+      </div>
+      <small style="color:var(--suave);display:block;margin-top:8px" id="dicaLink"></small>
+    </div>
+
+    <div class="secao">
+      <h3>Dados da barbearia</h3>
+      <div class="grade">
+        <label>Nome da barbearia<input id="cfgNome"></label>
+        <label>WhatsApp da barbearia<input id="cfgWhats" type="tel" placeholder="(00) 00000-0000"></label>
+        <label style="grid-column:1/-1">Endereço<input id="cfgEnd" placeholder="Rua, número, bairro"></label>
+      </div>
+    </div>
+
+    <div class="secao">
+      <h3>Agenda</h3>
+      <div class="grade">
+        <label>Horários de quantos em quantos minutos
+          <select id="cfgIntervalo">
+            <option value="10">10 minutos</option><option value="15">15 minutos</option>
+            <option value="20">20 minutos</option><option value="30">30 minutos</option>
+            <option value="45">45 minutos</option><option value="60">60 minutos</option>
+          </select>
+        </label>
+        <label>Cliente pode agendar até quantos dias à frente<input id="cfgDias" type="number" min="1" max="90"></label>
+        <label>Pausa (almoço) - início<input id="cfgPausaIni" type="time"></label>
+        <label>Pausa (almoço) - fim<input id="cfgPausaFim" type="time"></label>
+      </div>
+      <small style="color:var(--suave)">Deixe a pausa em branco se não fecharem para o almoço.</small>
+    </div>
+
+    <div class="secao">
+      <h3>Dias e horários de funcionamento</h3>
+      <div id="cfgHorarios"></div>
+    </div>
+
+    <div class="secao" id="secaoSenha">
+      <h3>Senha do painel (modo demonstração)</h3>
+      <label>Nova senha<input id="cfgSenha" type="text"></label>
+    </div>
+
+    <button class="btn" id="btnSalvarCfg">Salvar configurações</button>
+  </section>
+
+  <p class="assinatura">Angelu's Sistemas</p>
+</div>
+
+<div id="aviso" class="aviso"></div>
+
+<script src="config.js"></script>
+<script src="banco.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const DIAS_LONGOS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+let CFG = {}, SERV = [], BARB = [];
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function dataISO(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function digitos(s) { return String(s || '').replace(/\D/g, ''); }
+function foneWhats(s) { let d = digitos(s); if (d.length === 10 || d.length === 11) d = '55' + d; return d; }
+function min(h) { const [a, b] = String(h).split(':').map(Number); return a * 60 + (b || 0); }
+function hhmm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+function aviso(msg, tipo = '') {
+  const a = $('#aviso'); a.textContent = msg; a.className = 'aviso mostra ' + tipo;
+  clearTimeout(a._t); a._t = setTimeout(() => a.className = 'aviso', 3000);
+}
+function erro(e) { console.error(e); aviso('Ops, algo deu errado: ' + (e.message || e).toString().slice(0, 120), 'erro'); }
+
+// ---------- Login ----------
+function mostrarLogin() {
+  $('#telaPainel').hidden = true; $('#telaLogin').hidden = false;
+  const demo = DB.modo === 'demo';
+  $('#campoEmail').hidden = demo;
+  $('#dicaLogin').textContent = demo
+    ? 'Modo demonstração. Senha inicial: 1234'
+    : 'Entre com o e-mail e a senha cadastrados no Supabase.';
+  setTimeout(() => (demo ? $('#loginSenha') : $('#loginEmail')).focus(), 50);
+}
+async function entrar() {
+  const btn = $('#btnEntrar'); btn.disabled = true;
+  try {
+    await DB.login($('#loginEmail').value.trim(), $('#loginSenha').value);
+    $('#loginSenha').value = '';
+    abrirPainel();
+  } catch (e) { aviso(e.message || 'Não foi possível entrar.', 'erro'); }
+  btn.disabled = false;
+}
+$('#btnEntrar').addEventListener('click', entrar);
+$('#loginSenha').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+$('#btnSair').addEventListener('click', () => { DB.sair(); mostrarLogin(); });
+
+async function abrirPainel() {
+  $('#telaLogin').hidden = true; $('#telaPainel').hidden = false;
+  try {
+    [CFG, SERV, BARB] = await Promise.all([DB.getConfig(), DB.listarServicos(), DB.listarBarbeiros()]);
+  } catch (e) { return erro(e); }
+  $('#tituloPainel').textContent = CFG.nome;
+  preencherFiltroBarbeiro();
+  if (!$('#dataAgenda').value) $('#dataAgenda').value = dataISO(new Date());
+  carregarAgenda();
+  desenharServicos();
+  desenharBarbeiros();
+  preencherConfig();
+}
+
+// ---------- Abas ----------
+document.querySelectorAll('.aba').forEach(a => a.addEventListener('click', () => {
+  document.querySelectorAll('.aba').forEach(x => x.classList.toggle('on', x === a));
+  document.querySelectorAll('.conteudo').forEach(c => c.classList.toggle('on', c.id === 'aba-' + a.dataset.aba));
+  if (a.dataset.aba === 'agenda') carregarAgenda();
+}));
+
+// ---------- Agenda ----------
+function preencherFiltroBarbeiro() {
+  const atual = $('#filtroBarbeiro').value;
+  $('#filtroBarbeiro').innerHTML = '<option value="">Todos os barbeiros</option>' +
+    BARB.map(b => `<option value="${esc(b.id)}">${esc(b.nome)}</option>`).join('');
+  $('#filtroBarbeiro').value = atual;
+}
+function mudarDia(n) {
+  const [a, m, d] = $('#dataAgenda').value.split('-').map(Number);
+  $('#dataAgenda').value = dataISO(new Date(a, m - 1, d + n, 12));
+  carregarAgenda();
+}
+$('#diaAnt').addEventListener('click', () => mudarDia(-1));
+$('#diaProx').addEventListener('click', () => mudarDia(1));
+$('#diaHoje').addEventListener('click', () => { $('#dataAgenda').value = dataISO(new Date()); carregarAgenda(); });
+$('#dataAgenda').addEventListener('change', carregarAgenda);
+$('#filtroBarbeiro').addEventListener('change', carregarAgenda);
+$('#btnAtualizar').addEventListener('click', carregarAgenda);
+
+async function carregarAgenda() {
+  const data = $('#dataAgenda').value; if (!data) return;
+  const box = $('#listaAgenda');
+  box.innerHTML = '<p class="vazio">Carregando...</p>';
+  let lista;
+  try { lista = await DB.listarAgendamentos(data); } catch (e) { box.innerHTML = ''; return erro(e); }
+  const filtro = $('#filtroBarbeiro').value;
+  if (filtro) lista = lista.filter(a => a.barbeiro_id === filtro);
+  const validos = lista.filter(a => a.status !== 'cancelado');
+  $('#numAg').textContent = validos.length;
+  $('#numConc').textContent = lista.filter(a => a.status === 'concluido').length;
+  $('#numTotal').textContent = brl(validos.reduce((s, a) => s + Number(a.total || 0), 0));
+  if (!lista.length) { box.innerHTML = '<p class="vazio">Nenhum agendamento neste dia.</p>'; return; }
+  box.innerHTML = lista.map(a => {
+    const fim = hhmm(min(a.hora) + Number(a.duracao || 0));
+    const nomes = { marcado: 'Marcado', concluido: 'Concluído', cancelado: 'Cancelado' };
+    const [ano, mes, dia] = a.data.split('-');
+    const msg = `Olá, ${a.cliente_nome}! Passando para lembrar do seu horário na ${CFG.nome} dia ${dia}/${mes} às ${a.hora} (${a.servicos}). Te esperamos! 💈`;
+    const zap = `https://wa.me/${foneWhats(a.cliente_telefone)}?text=${encodeURIComponent(msg)}`;
+    return `<div class="ag ${esc(a.status)}">
+      <div class="h">${esc(a.hora)}<small>até ${fim}</small></div>
+      <div class="info">
+        <strong>${esc(a.cliente_nome)} <span class="etiqueta ${esc(a.status)}">${nomes[a.status] || esc(a.status)}</span></strong>
+        <small>✂️ ${esc(a.servicos)}</small>
+        <small>💈 ${esc(a.barbeiro_nome)} • 💰 ${brl(a.total)} • 📱 ${esc(a.cliente_telefone)}</small>
+        <div class="acoes">
+          ${a.status === 'marcado' ? `<button class="btn peq" data-acao="concluido" data-id="${esc(a.id)}">✓ Concluir</button>
+          <button class="btn perigo peq" data-acao="cancelado" data-id="${esc(a.id)}">Cancelar</button>` :
+          `<button class="btn sec peq" data-acao="marcado" data-id="${esc(a.id)}">Voltar para marcado</button>`}
+          <a class="btn verde peq" href="${zap}" target="_blank" rel="noopener">WhatsApp</a>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+$('#listaAgenda').addEventListener('click', async e => {
+  const b = e.target.closest('[data-acao]'); if (!b) return;
+  if (b.dataset.acao === 'cancelado' && !confirm('Cancelar este agendamento? O horário vai ficar livre de novo para outros clientes.')) return;
+  try { await DB.atualizarStatus(b.dataset.id, b.dataset.acao); aviso('Agendamento atualizado.', 'ok'); carregarAgenda(); }
+  catch (er) { erro(er); }
+});
+
+// ---------- Serviços ----------
+function desenharServicos() {
+  $('#listaServ').innerHTML = SERV.length ? SERV.map(s => `
+    <div class="linha-edit" data-id="${esc(s.id)}">
+      <input class="f-nome" value="${esc(s.nome)}" placeholder="Nome do serviço">
+      <input class="f-preco" type="number" min="0" step="0.01" value="${esc(s.preco)}" placeholder="Preço">
+      <input class="f-dur" type="number" min="5" step="5" value="${esc(s.duracao)}" placeholder="Minutos">
+      <label class="chk"><input type="checkbox" class="f-ativo" ${s.ativo !== false ? 'checked' : ''}> Ativo</label>
+      <button class="btn peq" data-salvar>Salvar</button>
+      <button class="btn perigo peq" data-excluir>Excluir</button>
+    </div>`).join('') : '<p class="vazio">Nenhum serviço cadastrado ainda.</p>';
+}
+$('#btnNovoServ').addEventListener('click', () => {
+  SERV.push({ id: DB.uid(), nome: '', preco: 0, duracao: 30, ativo: true, ordem: SERV.length, _novo: true });
+  desenharServicos();
+  const linhas = document.querySelectorAll('#listaServ .linha-edit');
+  linhas[linhas.length - 1].querySelector('.f-nome').focus();
+});
+$('#listaServ').addEventListener('click', async e => {
+  const linha = e.target.closest('.linha-edit'); if (!linha) return;
+  const s = SERV.find(x => x.id === linha.dataset.id);
+  if (e.target.matches('[data-salvar]')) {
+    const novo = {
+      id: s.id, ordem: s.ordem ?? 0,
+      nome: linha.querySelector('.f-nome').value.trim(),
+      preco: Number(linha.querySelector('.f-preco').value) || 0,
+      duracao: Math.max(5, parseInt(linha.querySelector('.f-dur').value) || 30),
+      ativo: linha.querySelector('.f-ativo').checked
+    };
+    if (!novo.nome) return aviso('Informe o nome do serviço.', 'erro');
+    try { await DB.salvarServico(novo); Object.assign(s, novo); delete s._novo; aviso('Serviço salvo!', 'ok'); }
+    catch (er) { erro(er); }
+  }
+  if (e.target.matches('[data-excluir]')) {
+    if (!s._novo && !confirm(`Excluir o serviço "${s.nome}"?`)) return;
+    try { if (!s._novo) await DB.excluirServico(s.id); SERV = SERV.filter(x => x !== s); desenharServicos(); aviso('Serviço excluído.', 'ok'); }
+    catch (er) { erro(er); }
+  }
+});
+
+// ---------- Barbeiros ----------
+function desenharBarbeiros() {
+  $('#listaBarb').innerHTML = BARB.length ? BARB.map(b => `
+    <div class="linha-edit barb" data-id="${esc(b.id)}">
+      <input class="f-nome" value="${esc(b.nome)}" placeholder="Nome do barbeiro">
+      <label class="chk"><input type="checkbox" class="f-ativo" ${b.ativo !== false ? 'checked' : ''}> Atendendo</label>
+      <button class="btn peq" data-salvar>Salvar</button>
+      <button class="btn perigo peq" data-excluir>Excluir</button>
+    </div>`).join('') : '<p class="vazio">Nenhum barbeiro cadastrado ainda.</p>';
+}
+$('#btnNovoBarb').addEventListener('click', () => {
+  BARB.push({ id: DB.uid(), nome: '', ativo: true, _novo: true });
+  desenharBarbeiros();
+  const linhas = document.querySelectorAll('#listaBarb .linha-edit');
+  linhas[linhas.length - 1].querySelector('.f-nome').focus();
+});
+$('#listaBarb').addEventListener('click', async e => {
+  const linha = e.target.closest('.linha-edit'); if (!linha) return;
+  const b = BARB.find(x => x.id === linha.dataset.id);
+  if (e.target.matches('[data-salvar]')) {
+    const novo = { id: b.id, nome: linha.querySelector('.f-nome').value.trim(), ativo: linha.querySelector('.f-ativo').checked };
+    if (!novo.nome) return aviso('Informe o nome do barbeiro.', 'erro');
+    try { await DB.salvarBarbeiro(novo); Object.assign(b, novo); delete b._novo; preencherFiltroBarbeiro(); aviso('Barbeiro salvo!', 'ok'); }
+    catch (er) { erro(er); }
+  }
+  if (e.target.matches('[data-excluir]')) {
+    if (!b._novo && !confirm(`Excluir o barbeiro "${b.nome}"? Os agendamentos antigos dele continuam no histórico.`)) return;
+    try { if (!b._novo) await DB.excluirBarbeiro(b.id); BARB = BARB.filter(x => x !== b); desenharBarbeiros(); preencherFiltroBarbeiro(); aviso('Barbeiro excluído.', 'ok'); }
+    catch (er) { erro(er); }
+  }
+});
+
+// ---------- Configurações ----------
+function preencherConfig() {
+  $('#cfgNome').value = CFG.nome || '';
+  $('#cfgWhats').value = CFG.whatsapp || '';
+  $('#cfgEnd').value = CFG.endereco || '';
+  $('#cfgIntervalo').value = String(CFG.intervalo || 30);
+  $('#cfgDias').value = CFG.antecedenciaDias || 14;
+  $('#cfgPausaIni').value = CFG.pausaInicio || '';
+  $('#cfgPausaFim').value = CFG.pausaFim || '';
+  $('#secaoSenha').hidden = DB.modo !== 'demo';
+  $('#cfgSenha').value = CFG.senhaDemo || '1234';
+  $('#cfgHorarios').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => {
+    const h = CFG.horarios && CFG.horarios[d];
+    return `<div class="dia-cfg" data-dia="${d}">
+      <strong>${DIAS_LONGOS[d]}</strong>
+      <label class="chk" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" class="f-aberto" ${h ? 'checked' : ''}> Aberto</label>
+      <input type="time" class="f-abre" value="${h ? h.abre : '09:00'}">
+      <input type="time" class="f-fecha" value="${h ? h.fecha : '19:00'}">
+    </div>`;
+  }).join('');
+  const link = location.href.replace(/painel\.html.*$/i, 'index.html');
+  $('#linkSite').value = link;
+  $('#dicaLink').textContent = location.protocol === 'file:'
+    ? 'Atenção: este é um endereço do seu computador. Para os clientes acessarem pelo celular, o site precisa estar publicado na internet (veja o arquivo LEIA-ME).'
+    : 'Mande este link para os clientes ou coloque na bio do Instagram.';
+}
+$('#btnCopiar').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#linkSite').value); aviso('Link copiado!', 'ok'); }
+  catch (e) { $('#linkSite').select(); aviso('Selecione e copie o link, por favor.'); }
+});
+$('#btnSalvarCfg').addEventListener('click', async () => {
+  const horarios = {};
+  for (const linha of document.querySelectorAll('.dia-cfg')) {
+    const d = linha.dataset.dia;
+    const abre = linha.querySelector('.f-abre').value, fecha = linha.querySelector('.f-fecha').value;
+    if (linha.querySelector('.f-aberto').checked) {
+      if (!abre || !fecha || min(fecha) <= min(abre)) return aviso(`Confira o horário de ${DIAS_LONGOS[d]}.`, 'erro');
+      horarios[d] = { abre, fecha };
+    } else horarios[d] = null;
+  }
+  const pI = $('#cfgPausaIni').value, pF = $('#cfgPausaFim').value;
+  if ((pI && !pF) || (!pI && pF) || (pI && pF && min(pF) <= min(pI))) return aviso('Confira os horários da pausa.', 'erro');
+  const novo = {
+    ...CFG,
+    nome: $('#cfgNome').value.trim() || 'Barbearia',
+    whatsapp: $('#cfgWhats').value.trim(),
+    endereco: $('#cfgEnd').value.trim(),
+    intervalo: Number($('#cfgIntervalo').value),
+    antecedenciaDias: Math.min(90, Math.max(1, parseInt($('#cfgDias').value) || 14)),
+    pausaInicio: pI, pausaFim: pF,
+    horarios
+  };
+  if (DB.modo === 'demo') novo.senhaDemo = $('#cfgSenha').value.trim() || '1234';
+  try { await DB.salvarConfig(novo); CFG = novo; $('#tituloPainel').textContent = CFG.nome; aviso('Configurações salvas!', 'ok'); }
+  catch (e) { erro(e); }
+});
+
+// ---------- Aviso de agendamento novo (verifica a cada 1 minuto) ----------
+let idsConhecidos = null;
+function bip() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.18].forEach(t => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.25, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.15);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.16);
+    });
+  } catch (e) { }
+}
+async function verificarNovos() {
+  if ($('#telaPainel').hidden || !DB.logado()) return;
+  try {
+    const hoje = new Date(), ids = new Set(), novos = [];
+    for (let i = 0; i < 7; i++) {
+      const d = dataISO(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + i, 12));
+      (await DB.listarAgendamentos(d)).forEach(a => { ids.add(a.id); if (idsConhecidos && !idsConhecidos.has(a.id)) novos.push(a); });
+    }
+    idsConhecidos = ids;
+    if (novos.length) {
+      bip();
+      const a = novos[0], [, m, d] = a.data.split('-');
+      aviso(`🔔 Novo agendamento: ${a.cliente_nome} - ${d}/${m} às ${a.hora}`, 'ok');
+      if (window.Notification && Notification.permission === 'granted')
+        new Notification('Novo agendamento', { body: `${a.cliente_nome} - ${d}/${m} às ${a.hora} (${a.servicos})` });
+      if ($('#aba-agenda').classList.contains('on')) carregarAgenda();
+    }
+  } catch (e) { console.error(e); }
+}
+setInterval(verificarNovos, 60000);
+setTimeout(verificarNovos, 3000);
+try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { }
+
+// ---------- Início ----------
+if (DB.logado()) abrirPainel(); else mostrarLogin();
+</script>
+</body>
+</html>

@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f0f10">
+<title>Agendamento - Barbearia</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <div class="logo">💈</div>
+    <h1 id="nomeBarbearia">Barbearia</h1>
+    <p id="infoBarbearia" class="sub">Carregando...</p>
+    <span id="seloDemo" class="selo-demo" hidden>Modo demonstração</span>
+  </header>
+
+  <div id="progresso" class="progresso">
+    <div class="barra"><span id="barraFill"></span></div>
+    <small id="passoTxt"></small>
+  </div>
+
+  <main>
+    <section class="passo" data-passo="1">
+      <h2>✂️ Escolha o(s) serviço(s)</h2>
+      <div id="listaServicos" class="lista"></div>
+    </section>
+
+    <section class="passo" data-passo="2">
+      <h2>💈 Escolha o barbeiro</h2>
+      <div id="listaBarbeiros" class="lista"></div>
+    </section>
+
+    <section class="passo" data-passo="3">
+      <h2>📅 Escolha o dia e o horário</h2>
+      <div id="listaDias" class="dias"></div>
+      <div id="listaHorarios" class="horarios"><p class="vazio">Escolha um dia acima.</p></div>
+    </section>
+
+    <section class="passo" data-passo="4">
+      <h2>🙋 Seus dados</h2>
+      <label>Seu nome
+        <input id="cliNome" autocomplete="name" placeholder="Ex.: João Silva" maxlength="60">
+      </label>
+      <label>Seu WhatsApp
+        <input id="cliFone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000" maxlength="16">
+      </label>
+      <div id="resumo" class="resumo"></div>
+    </section>
+
+    <section class="passo" data-passo="5">
+      <div class="sucesso">
+        <div class="icone">✓</div>
+        <h2>Agendamento confirmado!</h2>
+        <p>Te esperamos no dia e horário marcados.</p>
+        <div id="resumoFinal" class="resumo"></div>
+        <a id="btnWhats" class="btn verde bloco" target="_blank" rel="noopener" hidden>Avisar a barbearia no WhatsApp</a>
+        <button id="btnNovo" class="btn sec bloco">Fazer outro agendamento</button>
+      </div>
+    </section>
+  </main>
+
+  <p class="assinatura">Angelu's Sistemas</p>
+</div>
+
+<footer class="rodape-acao" id="rodapeAcao">
+  <div class="total">
+    <small>Total</small>
+    <strong id="totalTxt">R$ 0,00</strong>
+    <small id="duracaoTxt"></small>
+  </div>
+  <button class="btn sec" id="btnVoltar">Voltar</button>
+  <button class="btn" id="btnAvancar">Continuar</button>
+</footer>
+
+<div id="aviso" class="aviso"></div>
+
+<script src="config.js"></script>
+<script src="banco.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const DIAS_LONGOS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+let CFG = {}, SERV = [], BARB = [], passo = 1, slotsAtuais = [];
+const sel = { servicos: [], barbeiro: null, data: null, hora: null, barbeiroFinal: null };
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function min(h) { const [a, b] = String(h).split(':').map(Number); return a * 60 + (b || 0); }
+function hhmm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+function dataISO(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function dataObj(iso) { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d, 12); }
+function dataBR(iso) { const d = dataObj(iso); return `${DIAS_LONGOS[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; }
+function fmtDur(m) { const h = Math.floor(m / 60), r = m % 60; return h ? `${h}h${r ? ' ' + r + 'min' : ''}` : `${r}min`; }
+function digitos(s) { return String(s || '').replace(/\D/g, ''); }
+function foneWhats(s) { let d = digitos(s); if (d.length === 10 || d.length === 11) d = '55' + d; return d; }
+
+function aviso(msg, tipo = '') {
+  const a = $('#aviso'); a.textContent = msg; a.className = 'aviso mostra ' + tipo;
+  clearTimeout(a._t); a._t = setTimeout(() => a.className = 'aviso', 3200);
+}
+
+function servicosSel() { return SERV.filter(s => sel.servicos.includes(s.id)); }
+function totais() {
+  const l = servicosSel();
+  return { preco: l.reduce((a, s) => a + Number(s.preco || 0), 0), dur: l.reduce((a, s) => a + Number(s.duracao || 0), 0) };
+}
+function nomeBarbeiro(id) { const b = BARB.find(x => x.id === id); return b ? b.nome : ''; }
+
+async function iniciar() {
+  try {
+    [CFG, SERV, BARB] = await Promise.all([DB.getConfig(), DB.listarServicos(), DB.listarBarbeiros()]);
+  } catch (e) {
+    console.error(e);
+    $('#infoBarbearia').textContent = 'Não foi possível carregar os dados. Tente novamente em instantes.';
+    return;
+  }
+  SERV = (SERV || []).filter(s => s.ativo !== false);
+  BARB = (BARB || []).filter(b => b.ativo !== false);
+  document.title = 'Agendamento - ' + CFG.nome;
+  $('#nomeBarbearia').textContent = CFG.nome;
+  $('#infoBarbearia').textContent = [CFG.endereco, CFG.whatsapp].filter(Boolean).join(' • ') || 'Agende seu horário em poucos passos';
+  $('#seloDemo').hidden = DB.modo !== 'demo';
+  try {
+    const salvo = JSON.parse(localStorage.getItem('barb_cliente') || '{}');
+    if (salvo.nome) $('#cliNome').value = salvo.nome;
+    if (salvo.fone) $('#cliFone').value = salvo.fone;
+  } catch (e) { }
+  desenharServicos();
+  desenharBarbeiros();
+  desenharDias();
+  irPara(1);
+}
+
+// ---------- Passo 1: serviços ----------
+function desenharServicos() {
+  $('#listaServicos').innerHTML = SERV.length ? SERV.map(s => `
+    <button class="item ${sel.servicos.includes(s.id) ? 'on' : ''}" data-id="${esc(s.id)}">
+      <div><strong>${esc(s.nome)}</strong><small>⏱ ${fmtDur(Number(s.duracao))}</small></div>
+      <span class="preco">${brl(s.preco)}</span><i class="check"></i>
+    </button>`).join('') : '<p class="vazio">Nenhum serviço disponível no momento.</p>';
+}
+$('#listaServicos').addEventListener('click', e => {
+  const b = e.target.closest('.item'); if (!b) return;
+  const id = b.dataset.id;
+  sel.servicos = sel.servicos.includes(id) ? sel.servicos.filter(x => x !== id) : [...sel.servicos, id];
+  sel.hora = null; sel.barbeiroFinal = null;
+  desenharServicos(); atualizarRodape();
+});
+
+// ---------- Passo 2: barbeiro ----------
+function desenharBarbeiros() {
+  const opcoes = [];
+  if (BARB.length > 1) opcoes.push({ id: 'qualquer', nome: 'Sem preferência', desc: 'O primeiro barbeiro livre' });
+  BARB.forEach(b => opcoes.push({ id: b.id, nome: b.nome, desc: 'Barbeiro' }));
+  $('#listaBarbeiros').innerHTML = opcoes.length ? opcoes.map(o => `
+    <button class="item ${sel.barbeiro === o.id ? 'on' : ''}" data-id="${esc(o.id)}">
+      <span class="avatar">${o.id === 'qualquer' ? '★' : esc(o.nome.trim().charAt(0).toUpperCase())}</span>
+      <div><strong>${esc(o.nome)}</strong><small>${esc(o.desc)}</small></div><i class="check"></i>
+    </button>`).join('') : '<p class="vazio">Nenhum barbeiro disponível no momento.</p>';
+}
+$('#listaBarbeiros').addEventListener('click', e => {
+  const b = e.target.closest('.item'); if (!b) return;
+  sel.barbeiro = b.dataset.id; sel.hora = null; sel.barbeiroFinal = null;
+  desenharBarbeiros(); atualizarRodape();
+});
+
+// ---------- Passo 3: dia e horário ----------
+function desenharDias() {
+  const hoje = new Date(); const html = [];
+  const qtd = Math.max(1, Number(CFG.antecedenciaDias) || 14);
+  for (let i = 0; i < qtd; i++) {
+    const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + i, 12);
+    const iso = dataISO(d);
+    const fechado = !CFG.horarios || !CFG.horarios[d.getDay()];
+    html.push(`<button class="dia ${sel.data === iso ? 'on' : ''}" data-data="${iso}" ${fechado ? 'disabled title="Fechado"' : ''}>
+      <small>${i === 0 ? 'Hoje' : DIAS[d.getDay()]}</small><strong>${d.getDate()}</strong><small>${MESES[d.getMonth()]}</small></button>`);
+  }
+  $('#listaDias').innerHTML = html.join('');
+}
+$('#listaDias').addEventListener('click', e => {
+  const b = e.target.closest('.dia'); if (!b || b.disabled) return;
+  sel.data = b.dataset.data; sel.hora = null; sel.barbeiroFinal = null;
+  desenharDias(); desenharHorarios(); atualizarRodape();
+});
+
+function calcularSlots(ocupados) {
+  const h = CFG.horarios && CFG.horarios[dataObj(sel.data).getDay()];
+  if (!h) return [];
+  const dur = totais().dur || 30;
+  const passoMin = Number(CFG.intervalo) || 30;
+  const ini = min(h.abre), fim = min(h.fecha);
+  const agora = new Date();
+  const ehHoje = dataISO(agora) === sel.data;
+  const agoraMin = agora.getHours() * 60 + agora.getMinutes();
+  const pI = CFG.pausaInicio ? min(CFG.pausaInicio) : null;
+  const pF = CFG.pausaFim ? min(CFG.pausaFim) : null;
+  const candidatos = sel.barbeiro === 'qualquer' ? BARB.map(b => b.id) : [sel.barbeiro];
+  const slots = [];
+  for (let m = ini; m + dur <= fim; m += passoMin) {
+    if (ehHoje && m <= agoraMin) continue;
+    if (pI !== null && pF !== null && m < pF && pI < m + dur) continue;
+    const livre = candidatos.find(id => !ocupados.some(o =>
+      o.barbeiro_id === id && m < min(o.hora) + Number(o.duracao) && min(o.hora) < m + dur));
+    slots.push({ hora: hhmm(m), barbeiro: livre || null });
+  }
+  return slots;
+}
+
+async function desenharHorarios() {
+  const box = $('#listaHorarios');
+  if (!sel.data) { box.innerHTML = '<p class="vazio">Escolha um dia acima.</p>'; return; }
+  box.innerHTML = '<p class="vazio">Buscando horários livres...</p>';
+  const dataPedida = sel.data;
+  let ocup = [];
+  try { ocup = await DB.ocupados(dataPedida); } catch (e) { box.innerHTML = '<p class="vazio">Erro ao buscar horários. Tente de novo.</p>'; return; }
+  if (dataPedida !== sel.data) return;
+  slotsAtuais = calcularSlots(ocup || []);
+  const livres = slotsAtuais.filter(s => s.barbeiro);
+  if (!livres.length) { box.innerHTML = '<p class="vazio">Sem horários livres neste dia. Escolha outro dia, por favor.</p>'; return; }
+  box.innerHTML = slotsAtuais.map(s =>
+    `<button class="hora ${sel.hora === s.hora ? 'on' : ''}" data-hora="${s.hora}" ${s.barbeiro ? '' : 'disabled'}>${s.hora}</button>`).join('');
+}
+$('#listaHorarios').addEventListener('click', e => {
+  const b = e.target.closest('.hora'); if (!b || b.disabled) return;
+  const s = slotsAtuais.find(x => x.hora === b.dataset.hora);
+  sel.hora = s.hora; sel.barbeiroFinal = s.barbeiro;
+  document.querySelectorAll('.hora').forEach(x => x.classList.toggle('on', x === b));
+  atualizarRodape();
+});
+
+// ---------- Passo 4: dados e resumo ----------
+function htmlResumo() {
+  const t = totais();
+  return `
+    <div class="linha"><span>Serviços</span><span>${servicosSel().map(s => esc(s.nome)).join(', ')}</span></div>
+    <div class="linha"><span>Barbeiro</span><span>${esc(nomeBarbeiro(sel.barbeiroFinal))}</span></div>
+    <div class="linha"><span>Data</span><span>${dataBR(sel.data)}</span></div>
+    <div class="linha"><span>Horário</span><span>${sel.hora} (${fmtDur(t.dur)})</span></div>
+    <div class="linha total"><span>Total</span><span>${brl(t.preco)}</span></div>`;
+}
+$('#cliFone').addEventListener('input', e => {
+  const d = digitos(e.target.value).slice(0, 11);
+  let f = d;
+  if (d.length > 2) f = `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length > 7) f = `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}`;
+  e.target.value = f;
+});
+
+// ---------- Navegação ----------
+function irPara(n) {
+  passo = n;
+  document.querySelectorAll('.passo').forEach(s => s.classList.toggle('ativo', Number(s.dataset.passo) === n));
+  const fim = n === 5;
+  $('#progresso').style.display = fim ? 'none' : '';
+  $('#rodapeAcao').style.display = fim ? 'none' : '';
+  $('#barraFill').style.width = (n / 4 * 100) + '%';
+  $('#passoTxt').textContent = `Passo ${n} de 4`;
+  $('#btnVoltar').style.visibility = n === 1 ? 'hidden' : 'visible';
+  $('#btnAvancar').textContent = n === 4 ? 'Confirmar' : 'Continuar';
+  if (n === 3) desenharHorarios();
+  if (n === 4) $('#resumo').innerHTML = htmlResumo();
+  atualizarRodape();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function atualizarRodape() {
+  const t = totais();
+  $('#totalTxt').textContent = brl(t.preco);
+  $('#duracaoTxt').textContent = t.dur ? '⏱ ' + fmtDur(t.dur) : '';
+  const pode = { 1: sel.servicos.length > 0, 2: !!sel.barbeiro, 3: !!(sel.data && sel.hora), 4: true }[passo];
+  $('#btnAvancar').disabled = !pode;
+}
+$('#btnVoltar').addEventListener('click', () => { if (passo > 1) irPara(passo - 1); });
+$('#btnAvancar').addEventListener('click', () => {
+  if (passo === 1 && !sel.servicos.length) return aviso('Escolha pelo menos um serviço.', 'erro');
+  if (passo === 2 && !sel.barbeiro) return aviso('Escolha um barbeiro.', 'erro');
+  if (passo === 3 && !sel.hora) return aviso('Escolha um horário.', 'erro');
+  if (passo < 4) return irPara(passo + 1);
+  confirmar();
+});
+
+async function confirmar() {
+  const nome = $('#cliNome').value.trim();
+  const fone = $('#cliFone').value.trim();
+  if (nome.length < 2) { $('#cliNome').focus(); return aviso('Por favor, informe seu nome.', 'erro'); }
+  if (digitos(fone).length < 10) { $('#cliFone').focus(); return aviso('Por favor, informe um WhatsApp válido com DDD.', 'erro'); }
+  const btn = $('#btnAvancar'); btn.disabled = true; btn.textContent = 'Salvando...';
+  try {
+    // confere de novo se o horário continua livre (outra pessoa pode ter marcado)
+    const ocup = await DB.ocupados(sel.data);
+    const ainda = calcularSlots(ocup || []).find(s => s.hora === sel.hora);
+    if (!ainda || !ainda.barbeiro) throw new Error('HORARIO_OCUPADO');
+    sel.barbeiroFinal = ainda.barbeiro;
+    const t = totais();
+    await DB.criarAgendamento({
+      id: DB.uid(),
+      data: sel.data,
+      hora: sel.hora,
+      duracao: t.dur,
+      barbeiro_id: sel.barbeiroFinal,
+      barbeiro_nome: nomeBarbeiro(sel.barbeiroFinal),
+      servicos: servicosSel().map(s => s.nome).join(', '),
+      total: t.preco,
+      cliente_nome: nome,
+      cliente_telefone: fone
+    });
+    try { localStorage.setItem('barb_cliente', JSON.stringify({ nome, fone })); } catch (e) { }
+    $('#resumoFinal').innerHTML = `<div class="linha"><span>Cliente</span><span>${esc(nome)}</span></div>` + htmlResumo();
+    if (CFG.whatsapp && digitos(CFG.whatsapp).length >= 10) {
+      const msg = `Olá! Acabei de agendar pelo site 💈\n\n✂️ ${servicosSel().map(s => s.nome).join(', ')}\n👤 Barbeiro: ${nomeBarbeiro(sel.barbeiroFinal)}\n📅 ${dataBR(sel.data)} às ${sel.hora}\n💰 ${brl(t.preco)}\n\nNome: ${nome}`;
+      $('#btnWhats').href = `https://wa.me/${foneWhats(CFG.whatsapp)}?text=${encodeURIComponent(msg)}`;
+      $('#btnWhats').hidden = false;
+    } else $('#btnWhats').hidden = true;
+    irPara(5);
+  } catch (e) {
+    console.error(e);
+    if (String(e.message).includes('HORARIO_OCUPADO')) {
+      aviso('Que pena, esse horário acabou de ser ocupado. Escolha outro, por favor.', 'erro');
+      sel.hora = null; irPara(3);
+    } else aviso('Não foi possível salvar. Verifique sua internet e tente de novo.', 'erro');
+  } finally {
+    btn.disabled = false; btn.textContent = passo === 4 ? 'Confirmar' : 'Continuar';
+  }
+}
+
+$('#btnNovo').addEventListener('click', () => {
+  sel.servicos = []; sel.barbeiro = null; sel.data = null; sel.hora = null; sel.barbeiroFinal = null;
+  desenharServicos(); desenharBarbeiros(); desenharDias(); irPara(1);
+});
+
+iniciar();
+</script>
+</body>
+</html>
