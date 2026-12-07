@@ -112,7 +112,7 @@ function nomeBarbeiro(id) { const b = BARB.find(x => x.id === id); return b ? b.
 
 async function iniciar() {
   try {
-    [CFG, SERV, BARB] = await Promise.all([DB.getConfig(), DB.listarServicos(), DB.listarBarbeiros()]);
+    [CFG, SERV, BARB] = await Promise.all([DB.getConfig(), DB.listarServicos(), DB.listarBarbeirosPublico()]);
   } catch (e) {
     console.error(e);
     $('#infoBarbearia').textContent = 'Não foi possível carregar os dados. Tente novamente em instantes.';
